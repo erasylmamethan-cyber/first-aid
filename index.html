@@ -523,9 +523,12 @@ function breathEnd(){
 /* ---- 3D-сцены ----
    Там, где для сцены есть трёхмерная версия и браузер умеет WebGL, показываем её.
    Во всех остальных случаях работает прежняя плоская картинка из anim.js. */
+/* Выключатель 3D. Пока идёт переделка сцен на модели из атласа — плоские иллюстрации. */
+const USE_3D = false;
 let D3 = { h:null, el:null, name:null };
 function d3Stop(){ if(D3.h){ D3.h.stop(); } D3 = { h:null, el:null, name:null }; }
 function d3Can(name){
+  if(!USE_3D) return false;
   return !!(window.FA3D && FA3D.scenes && FA3D.scenes[name] && FA3D.supported());
 }
 function d3Mount(el, name){
