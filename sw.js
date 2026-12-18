@@ -1,10 +1,12 @@
 // Кэширует приложение при первом открытии, чтобы инструкции работали без интернета.
-const CACHE = 'first-aid-v13';
+const CACHE = 'first-aid-v14';
 const FILES = [
   './',
   './index.html',
   './hand.js',
   './anim.js',
+  './fa3d.js',
+  './bones.bin',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -96,6 +96,7 @@ ol.do b{font-weight:800}
 .sheet .loc{padding:10px 12px;gap:6px}
 .sheet .loc .addr{font-size:18px}
 /* иллюстрации */
+.credit{font-size:11px;line-height:1.45;color:var(--muted,#6B7280);text-align:center;margin:14px 4px 2px;opacity:.75}
 .fa-anim{height:min(168px,24vh);border-radius:16px;overflow:hidden;flex-shrink:0;background:#E8EEF5;border:1px solid var(--line)}
 .metro-stage{position:relative;width:100%;flex:1;min-height:0;display:flex}
 .metro-stage .fa-anim{height:auto;flex:1}
@@ -192,6 +193,7 @@ ol.say li span{width:28px;height:28px;border-radius:14px;background:var(--strong
 
 <script src="hand.js"></script>
 <script src="anim.js"></script>
+<script src="fa3d.js"></script>
 <script>
 (function(){
 const I = {
@@ -518,15 +520,50 @@ function breathEnd(){
   if(M.running){ M.nextAt = Date.now(); metroTick(); }
   paintMetro();
 }
+/* ---- 3D-сцены ----
+   Там, где для сцены есть трёхмерная версия и браузер умеет WebGL, показываем её.
+   Во всех остальных случаях работает прежняя плоская картинка из anim.js. */
+let D3 = { h:null, el:null, name:null };
+function d3Stop(){ if(D3.h){ D3.h.stop(); } D3 = { h:null, el:null, name:null }; }
+function d3Can(name){
+  return !!(window.FA3D && FA3D.scenes && FA3D.scenes[name] && FA3D.supported());
+}
+function d3Mount(el, name){
+  if(!d3Can(name)) return false;
+  if(D3.h && D3.el === el && D3.name === name) return true;
+  d3Stop();
+  el.innerHTML = '';
+  const h = FA3D.mount(el, name, {
+    bonesUrl:'bones.bin',
+    /* Сцены со скелетом без него пустые. Не загрузились — молча возвращаем плоскую картинку. */
+    onBonesError: () => {
+      if(D3.el !== el || D3.name !== name) return;
+      d3Stop();
+      el.dataset.scene = name;
+      el.innerHTML = FA_ANIM(name);
+    }
+  });
+  if(!h) return false;
+  D3 = { h:h, el:el, name:name };
+  return true;
+}
+/* Вставляет сцену в контейнер: сначала пробует 3D, при неудаче — SVG. */
+function sceneInto(el, name){
+  if(!el) return;
+  if(d3Mount(el, name)) return;
+  if(el.dataset.scene !== name){ el.dataset.scene = name; el.innerHTML = FA_ANIM(name); }
+}
+
 function paintMetro(){
   const el = document.getElementById('beat'); if(!el) return;
   const breath = M.phase==='breath';
   el.classList.toggle('run', M.running && !breath);
   el.classList.toggle('breath', breath);
   const sc = document.getElementById('metroScene'), want = (breath ? 'breath-' : 'compress-') + FLOWS[S.flow].type;
-  if(sc.dataset.scene !== want){ sc.dataset.scene = want; sc.innerHTML = FA_ANIM(want); }
+  if(sc.dataset.scene !== want){ sc.dataset.scene = want; sceneInto(sc, want); }
   const cd = M.phase==='countdown';
   sc.classList.toggle('paused', !M.running || cd);
+  if(D3.h && D3.h.setPaused) D3.h.setPaused(!M.running || cd);
   el.classList.toggle('cd', cd);
   const n = document.getElementById('beatN'), l = document.getElementById('beatL'), h = document.getElementById('metroHint'), tx = document.getElementById('metroText');
   const big = document.getElementById('cdBig'); if(big){ big.hidden = !cd; big.textContent = M.cd; }
@@ -658,6 +695,8 @@ function vHome(){
       tile('burn', I.fire, 'Ожог') +
       tile('fracture', I.bone, 'Перелом') +
     '</div>' +
+    '<p class="credit">Анатомия в объёмных иллюстрациях: Z-Anatomy, CC BY-SA 4.0, через Human Atlas. ' +
+    'Производная геометрия — под той же лицензией.</p>' +
   '</div>';
 }
 const WHO = {
@@ -698,7 +737,7 @@ function vFlow(){
       '<div class="bottom"><div class="row2"><button id="metroBtn" class="big light" data-a="metro">Пауза</button>' +
       '<button class="big light" data-a="woke">Очнулся / задышал</button></div>' + prevBtn + '</div>';
   }
-  const body = (S.step===0 ? HELP_ALERT : '') + (st.anim ? '<div class="fa-anim">'+FA_ANIM(st.anim)+'</div>' : '') + '<span class="step-no">Шаг '+(S.step+1)+' из '+n+'</span><h1>'+st.title+'</h1>' + stepBody(st) +
+  const body = (S.step===0 ? HELP_ALERT : '') + (st.anim ? '<div class="fa-anim" data-sc="'+st.anim+'"></div>' : '') + '<span class="step-no">Шаг '+(S.step+1)+' из '+n+'</span><h1>'+st.title+'</h1>' + stepBody(st) +
     (st.kind==='timer' ? '<div class="timer"><div><b id="tLeft">'+st.minutes+':00</b><small>Отсчёт '+st.minutes+' мин, в конце — сигнал.</small></div><button id="tBtn" class="small-btn" data-a="timer">Запустить</button></div>' : '') +
     (st.kind==='stamp' ? '<div class="timer"><div><b id="stampT">'+(STAMPS[S.flow]||'––:––')+'</b><small>Запоминает время на часах телефона. Это не таймер — ничего не отсчитывает.</small></div><button class="small-btn" data-a="stamp">'+(STAMPS[S.flow]?'Отмечено':'Отметить')+'</button></div>' : '');
   return head + '<div class="scroll">'+body+'</div><div class="bottom">'+buttons(st.btns,'data-btn',st)+prevBtn+'</div>';
@@ -706,12 +745,14 @@ function vFlow(){
 function vDone(){
   const d = DONE[S.done];
   return topBar() +
-    '<div class="scroll" style="padding-top:10px">'+(d.anim ? '<div class="fa-anim">'+FA_ANIM(d.anim)+'</div>' : '')+'<h1>'+d.title+'</h1>'+listHtml(d.list)+'</div>' +
+    '<div class="scroll" style="padding-top:10px">'+(d.anim ? '<div class="fa-anim" data-sc="'+d.anim+'"></div>' : '')+'<h1>'+d.title+'</h1>'+listHtml(d.list)+'</div>' +
     '<div class="bottom">' + buttons(d.btns||[], 'data-dbtn') + (d.btns && d.btns[0].go==='back' ? '' : '<button class="big light small" data-a="home">На главную</button>') + '</div>';
 }
 function render(){
   const v = {home:vHome, flow:vFlow, done:vDone, who:vWho}[S.screen];
   app.innerHTML = v();
+  const slot = app.querySelector('.fa-anim[data-sc]');
+  if(slot) sceneInto(slot, slot.dataset.sc); else if(!isMetro()) d3Stop();
   if(isMetro()) paintMetro();
   if(S.screen==='flow' && FLOWS[S.flow].steps[S.step].kind==='timer') paintTimer();
   const sc = app.querySelector('.scroll'); if(sc) sc.scrollTop = 0;
